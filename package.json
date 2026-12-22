@@ -1,0 +1,40 @@
+{
+  "name": "multi-tenant-task-managemant",
+  "version": "1.0.0",
+  "description": "The Application is a simple multi-tenant saas platform where multiple organizations can manage their employees, teams, tasks from a single application.",
+  "main": "index.ts",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "dev": "nodemon --exec tsx src/index.ts",
+    "start": "tsx src/index.ts"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ashutoshresiliencesoft/multi-tenant-task-managemant.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/ashutoshresiliencesoft/multi-tenant-task-managemant/issues"
+  },
+  "homepage": "https://github.com/ashutoshresiliencesoft/multi-tenant-task-managemant#readme",
+  "dependencies": {
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "drizzle-kit": "^0.31.11",
+    "drizzle-orm": "^0.45.4",
+    "express": "^5.3.0",
+    "nodemon": "^3.1.14",
+    "pg": "^8.23.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}
