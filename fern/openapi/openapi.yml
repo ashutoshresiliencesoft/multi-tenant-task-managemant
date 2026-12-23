@@ -1,0 +1,1086 @@
+openapi: 3.0.3
+info:
+  title: Multi-Tenant Task Management API
+  version: 1.0.0
+  description: |
+    Multi-tenant SaaS task management API where organizations share one database
+    and users, teams, and tasks are scoped to an organization.
+
+    All `/api/*` endpoints require the temporary `x-user-id` header identifying an
+    active user in the database.
+servers:
+  - url: http://localhost:3001
+    description: Local development server (PORT=3001 from .env)
+
+security:
+  - UserIdAuth: []
+
+tags:
+  - name: Health
+    description: Server health check
+  - name: Organizations
+    description: Organization management and dashboard summary
+  - name: Users
+    description: Organization user management
+  - name: Teams
+    description: Team and team membership management
+  - name: Tasks
+    description: Task management
+
+paths:
+  /:
+    get:
+      tags:
+        - Health
+      operationId: healthCheck
+      summary: Health check
+      security: []
+      responses:
+        '200':
+          description: Server is running
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - status
+                properties:
+                  status:
+                    type: string
+                    example: ok
+
+  /api/organizations:
+    get:
+      tags:
+        - Organizations
+      operationId: listOrganizations
+      summary: List all organizations (PLATFORM_ADMIN)
+      responses:
+        '200':
+          description: List of organizations
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - organizations
+                properties:
+                  organizations:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Organization'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags:
+        - Organizations
+      operationId: createOrganization
+      summary: Create an organization (PLATFORM_ADMIN)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateOrganizationRequest'
+      responses:
+        '201':
+          description: Organization created
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - organization
+                properties:
+                  organization:
+                    $ref: '#/components/schemas/Organization'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/organizations/me:
+    get:
+      tags:
+        - Organizations
+      operationId: getMyOrganization
+      summary: Get current user's organization and summary (ORG_ADMIN, MANAGER, MEMBER)
+      responses:
+        '200':
+          description: Organization details and summary counts
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - organization
+                  - summary
+                properties:
+                  organization:
+                    $ref: '#/components/schemas/Organization'
+                  summary:
+                    $ref: '#/components/schemas/OrganizationSummary'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/organizations/{id}:
+    get:
+      tags:
+        - Organizations
+      operationId: getOrganizationById
+      summary: Get organization by ID (PLATFORM_ADMIN, ORG_ADMIN own org)
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: Organization details
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - organization
+                properties:
+                  organization:
+                    $ref: '#/components/schemas/Organization'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags:
+        - Organizations
+      operationId: updateOrganization
+      summary: Update organization (PLATFORM_ADMIN, ORG_ADMIN own org)
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateOrganizationRequest'
+      responses:
+        '200':
+          description: Updated organization
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - organization
+                properties:
+                  organization:
+                    $ref: '#/components/schemas/Organization'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/users:
+    get:
+      tags:
+        - Users
+      operationId: listUsers
+      summary: List users in current organization (ORG_ADMIN, MANAGER)
+      parameters:
+        - name: role
+          in: query
+          required: false
+          description: Filter users by role
+          schema:
+            type: string
+            enum:
+              - ORG_ADMIN
+              - MANAGER
+              - MEMBER
+      responses:
+        '200':
+          description: List of users
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - users
+                properties:
+                  users:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags:
+        - Users
+      operationId: createUser
+      summary: Create a user (ORG_ADMIN in own org, PLATFORM_ADMIN in any org)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateUserRequest'
+      responses:
+        '201':
+          description: User created
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - user
+                properties:
+                  user:
+                    $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/users/{id}:
+    patch:
+      tags:
+        - Users
+      operationId: updateUser
+      summary: Update a user in current organization (ORG_ADMIN)
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateUserRequest'
+      responses:
+        '200':
+          description: Updated user
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - user
+                properties:
+                  user:
+                    $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/teams:
+    get:
+      tags:
+        - Teams
+      operationId: listTeams
+      summary: List teams visible to the current user (ORG_ADMIN, MANAGER, MEMBER)
+      responses:
+        '200':
+          description: List of teams
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - teams
+                properties:
+                  teams:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Team'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags:
+        - Teams
+      operationId: createTeam
+      summary: Create a team (ORG_ADMIN)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTeamRequest'
+      responses:
+        '201':
+          description: Team created
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - team
+                properties:
+                  team:
+                    $ref: '#/components/schemas/Team'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/teams/{id}:
+    patch:
+      tags:
+        - Teams
+      operationId: updateTeam
+      summary: Update a team or assign manager (ORG_ADMIN)
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateTeamRequest'
+      responses:
+        '200':
+          description: Updated team
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - team
+                properties:
+                  team:
+                    $ref: '#/components/schemas/Team'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags:
+        - Teams
+      operationId: deleteTeam
+      summary: Delete a team (ORG_ADMIN)
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: Team deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - deleted
+                  - id
+                properties:
+                  deleted:
+                    type: boolean
+                    example: true
+                  id:
+                    type: integer
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/teams/{id}/members:
+    get:
+      tags:
+        - Teams
+      operationId: listTeamMembers
+      summary: List members of a team (ORG_ADMIN, MANAGER, MEMBER)
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: List of team members
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - members
+                properties:
+                  members:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TeamMemberUser'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags:
+        - Teams
+      operationId: addTeamMember
+      summary: Add a user to a team (ORG_ADMIN)
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddTeamMemberRequest'
+      responses:
+        '201':
+          description: User added to team
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - membership
+                properties:
+                  membership:
+                    $ref: '#/components/schemas/TeamMembership'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/teams/{id}/members/{userId}:
+    delete:
+      tags:
+        - Teams
+      operationId: removeTeamMember
+      summary: Remove a user from a team (ORG_ADMIN)
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: User removed from team
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - removed
+                  - teamId
+                  - userId
+                properties:
+                  removed:
+                    type: boolean
+                    example: true
+                  teamId:
+                    type: integer
+                  userId:
+                    type: integer
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/tasks:
+    get:
+      tags:
+        - Tasks
+      operationId: listTasks
+      summary: List tasks in current organization (ORG_ADMIN, MANAGER, MEMBER)
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: Filter tasks by status
+          schema:
+            $ref: '#/components/schemas/TaskStatus'
+        - name: teamId
+          in: query
+          required: false
+          description: Filter tasks by team ID
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: List of tasks
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - tasks
+                properties:
+                  tasks:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Task'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags:
+        - Tasks
+      operationId: createTask
+      summary: Create a task in a managed team (MANAGER)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTaskRequest'
+      responses:
+        '201':
+          description: Task created
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - task
+                properties:
+                  task:
+                    $ref: '#/components/schemas/Task'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/tasks/{id}:
+    get:
+      tags:
+        - Tasks
+      operationId: getTaskById
+      summary: Get task by ID (ORG_ADMIN, MANAGER, MEMBER assigned only)
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: Task details
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - task
+                properties:
+                  task:
+                    $ref: '#/components/schemas/Task'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags:
+        - Tasks
+      operationId: updateTask
+      summary: Update task (MANAGER full update, MEMBER status only on assigned tasks)
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateTaskRequest'
+      responses:
+        '200':
+          description: Updated task
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - task
+                properties:
+                  task:
+                    $ref: '#/components/schemas/Task'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+components:
+  securitySchemes:
+    UserIdAuth:
+      type: apiKey
+      in: header
+      name: x-user-id
+      description: Temporary development header identifying an active user by ID.
+
+  parameters:
+    IdParam:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+
+  responses:
+    BadRequest:
+      description: Validation error or invalid parameter
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Unauthorized:
+      description: Missing, invalid, or inactive user in x-user-id header
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Forbidden:
+      description: Authenticated user does not have permission for this action
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+  schemas:
+    OrgUserStatus:
+      type: string
+      enum:
+        - ACTIVE
+        - INACTIVE
+
+    UserRole:
+      type: string
+      enum:
+        - PLATFORM_ADMIN
+        - ORG_ADMIN
+        - MANAGER
+        - MEMBER
+
+    TaskStatus:
+      type: string
+      enum:
+        - todo
+        - progress
+        - completed
+
+    ErrorResponse:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          description: Error message or Zod validation error object
+          oneOf:
+            - type: string
+            - type: object
+
+    Organization:
+      type: object
+      required:
+        - id
+        - name
+        - status
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+          nullable: true
+        status:
+          $ref: '#/components/schemas/OrgUserStatus'
+        createdAt:
+          type: string
+          format: date-time
+          nullable: true
+        updatedAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    OrganizationSummary:
+      type: object
+      required:
+        - totalUsers
+        - totalTeams
+        - totalTasks
+        - activeTasks
+      properties:
+        totalUsers:
+          type: integer
+        totalTeams:
+          type: integer
+        totalTasks:
+          type: integer
+        activeTasks:
+          type: integer
+
+    CreateOrganizationRequest:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        email:
+          type: string
+          format: email
+          maxLength: 255
+          nullable: true
+        status:
+          $ref: '#/components/schemas/OrgUserStatus'
+
+    UpdateOrganizationRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        email:
+          type: string
+          format: email
+          maxLength: 255
+          nullable: true
+        status:
+          $ref: '#/components/schemas/OrgUserStatus'
+
+    User:
+      type: object
+      required:
+        - id
+        - organizationId
+        - name
+        - email
+        - role
+        - status
+      properties:
+        id:
+          type: integer
+        organizationId:
+          type: integer
+          nullable: true
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        role:
+          $ref: '#/components/schemas/UserRole'
+        status:
+          $ref: '#/components/schemas/OrgUserStatus'
+        createdAt:
+          type: string
+          format: date-time
+          nullable: true
+        updatedAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    TeamMemberUser:
+      type: object
+      required:
+        - id
+        - organizationId
+        - name
+        - email
+        - role
+        - status
+      properties:
+        id:
+          type: integer
+        organizationId:
+          type: integer
+          nullable: true
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        role:
+          $ref: '#/components/schemas/UserRole'
+        status:
+          $ref: '#/components/schemas/OrgUserStatus'
+
+    CreateUserRequest:
+      type: object
+      required:
+        - name
+        - email
+        - password
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        email:
+          type: string
+          format: email
+          maxLength: 255
+        password:
+          type: string
+          minLength: 6
+        role:
+          type: string
+          enum:
+            - ORG_ADMIN
+            - MANAGER
+            - MEMBER
+        organizationId:
+          type: integer
+          minimum: 1
+          description: Required for PLATFORM_ADMIN; ignored for ORG_ADMIN.
+
+    UpdateUserRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        role:
+          type: string
+          enum:
+            - MANAGER
+            - MEMBER
+        status:
+          $ref: '#/components/schemas/OrgUserStatus'
+
+    Team:
+      type: object
+      required:
+        - id
+        - organizationId
+        - name
+      properties:
+        id:
+          type: integer
+        organizationId:
+          type: integer
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        managerId:
+          type: integer
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+          nullable: true
+        updatedAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    CreateTeamRequest:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        description:
+          type: string
+          nullable: true
+        managerId:
+          type: integer
+          minimum: 1
+          nullable: true
+
+    UpdateTeamRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        description:
+          type: string
+          nullable: true
+        managerId:
+          type: integer
+          minimum: 1
+          nullable: true
+
+    AddTeamMemberRequest:
+      type: object
+      required:
+        - userId
+      properties:
+        userId:
+          type: integer
+          minimum: 1
+
+    TeamMembership:
+      type: object
+      required:
+        - teamId
+        - userId
+      properties:
+        id:
+          type: integer
+        teamId:
+          type: integer
+        userId:
+          type: integer
+        joinedAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    Task:
+      type: object
+      required:
+        - id
+        - organizationId
+        - teamId
+        - title
+        - createdBy
+        - status
+      properties:
+        id:
+          type: integer
+        organizationId:
+          type: integer
+        teamId:
+          type: integer
+        title:
+          type: string
+        description:
+          type: string
+          nullable: true
+        createdBy:
+          type: integer
+        assignedTo:
+          type: integer
+          nullable: true
+        status:
+          $ref: '#/components/schemas/TaskStatus'
+        dueDate:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+          nullable: true
+        updatedAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    CreateTaskRequest:
+      type: object
+      required:
+        - teamId
+        - title
+      properties:
+        teamId:
+          type: integer
+          minimum: 1
+        title:
+          type: string
+          minLength: 1
+          maxLength: 255
+        description:
+          type: string
+          nullable: true
+        assignedTo:
+          type: integer
+          minimum: 1
+          nullable: true
+        dueDate:
+          type: string
+          format: date-time
+          nullable: true
+
+    UpdateTaskRequest:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 255
+        description:
+          type: string
+          nullable: true
+        assignedTo:
+          type: integer
+          minimum: 1
+          nullable: true
+        status:
+          $ref: '#/components/schemas/TaskStatus'
+        dueDate:
+          type: string
+          format: date-time
+          nullable: true

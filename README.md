@@ -183,3 +183,170 @@ erDiagram
 
     USERS ||--o{ TASKS : owns
 ```
+
+## API Endpoints
+
+Base URL: `http://localhost:3000` (configurable via `PORT` in `.env`).
+
+### Request Headers
+
+All `/api/*` endpoints require:
+
+```http
+Content-Type: application/json
+x-user-id: <user_id>
+```
+
+> **Note (Dev/MVP):** `x-user-id` is a temporary header used to identify the active user from the `users` table (must have status `ACTIVE`). Replace with real authentication before production.
+
+---
+
+### Health Check
+
+| Method | Endpoint | Roles | Description |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/` | Public | Returns `{ "status": "ok" }` |
+
+---
+
+### Organizations (`/api/organizations`)
+
+| Method | Endpoint | Roles | Description |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/organizations` | `PLATFORM_ADMIN` | List all organizations |
+| `POST` | `/api/organizations` | `PLATFORM_ADMIN` | Create a new organization |
+| `GET` | `/api/organizations/me` | `ORG_ADMIN`, `MANAGER`, `MEMBER` | Get current user's organization + dashboard summary counts |
+| `GET` | `/api/organizations/:id` | `PLATFORM_ADMIN`, `ORG_ADMIN` (own org) | Get organization by ID |
+| `PATCH` | `/api/organizations/:id` | `PLATFORM_ADMIN`, `ORG_ADMIN` (own org) | Update organization details |
+
+**`POST /api/organizations`** body:
+```json
+{
+  "name": "Meridian Build Group",
+  "email": "ops@meridianbuild.com",
+  "status": "ACTIVE"
+}
+```
+(`email` and `status` are optional; `status` is `"ACTIVE"` or `"INACTIVE"`.)
+
+**`GET /api/organizations/me`** response:
+```json
+{
+  "organization": { "id": 1, "name": "Meridian Build Group", "email": "ops@meridianbuild.com", "status": "ACTIVE" },
+  "summary": { "totalUsers": 5, "totalTeams": 3, "totalTasks": 5, "activeTasks": 4 }
+}
+```
+
+**`PATCH /api/organizations/:id`** body (all fields optional):
+```json
+{
+  "name": "New Name",
+  "email": "new@email.com",
+  "status": "INACTIVE"
+}
+```
+
+---
+
+### Users (`/api/users`)
+
+User responses never include `password`.
+
+| Method | Endpoint | Roles | Description |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/users` | `ORG_ADMIN`, `MANAGER` | List users in own organization. Optional query: `?role=ORG_ADMIN\|MANAGER\|MEMBER` |
+| `POST` | `/api/users` | `ORG_ADMIN`, `PLATFORM_ADMIN` | Create a user (`ORG_ADMIN` can only assign `MANAGER` or `MEMBER`) |
+| `PATCH` | `/api/users/:id` | `ORG_ADMIN` | Edit user `name`, `role`, or `status` in own organization |
+
+**`POST /api/users`** body:
+```json
+{
+  "name": "Elena Vance",
+  "email": "elena@meridianbuild.com",
+  "password": "password123",
+  "role": "MEMBER",
+  "organizationId": 1
+}
+```
+(`role` defaults to `"MEMBER"`; `organizationId` is only needed when called by `PLATFORM_ADMIN`.)
+
+**`PATCH /api/users/:id`** body (all fields optional):
+```json
+{
+  "name": "Elena Vance",
+  "role": "MANAGER",
+  "status": "INACTIVE"
+}
+```
+
+---
+
+### Teams & Team Members (`/api/teams`)
+
+| Method | Endpoint | Roles | Description |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/teams` | `ORG_ADMIN`, `MANAGER`, `MEMBER` | List teams (`ORG_ADMIN`: all org teams, `MANAGER`: managed teams, `MEMBER`: joined teams) |
+| `POST` | `/api/teams` | `ORG_ADMIN` | Create a team in own organization |
+| `PATCH` | `/api/teams/:id` | `ORG_ADMIN` | Edit team details or assign/unassign manager |
+| `DELETE` | `/api/teams/:id` | `ORG_ADMIN` | Delete a team in own organization |
+| `GET` | `/api/teams/:id/members` | `ORG_ADMIN`, `MANAGER`, `MEMBER` | List members of a team |
+| `POST` | `/api/teams/:id/members` | `ORG_ADMIN` | Add a user to a team |
+| `DELETE` | `/api/teams/:id/members/:userId` | `ORG_ADMIN` | Remove a user from a team |
+
+**`POST /api/teams`** / **`PATCH /api/teams/:id`** body:
+```json
+{
+  "name": "Structural Crew",
+  "description": "Concrete, rebar, and pier inspections",
+  "managerId": 1
+}
+```
+(`description` and `managerId` are optional / nullable.)
+
+**`POST /api/teams/:id/members`** body:
+```json
+{
+  "userId": 2
+}
+```
+
+---
+
+### Tasks (`/api/tasks`)
+
+| Method | Endpoint | Roles | Description |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/tasks` | `ORG_ADMIN`, `MANAGER`, `MEMBER` | List tasks (`ORG_ADMIN`: all org tasks, `MANAGER`: tasks in managed teams, `MEMBER`: tasks assigned to self). Optional queries: `?status=todo\|progress\|completed`, `?teamId=<id>` |
+| `GET` | `/api/tasks/:id` | `ORG_ADMIN`, `MANAGER`, `MEMBER` | Get a single task by ID |
+| `POST` | `/api/tasks` | `MANAGER` | Create and optionally assign a task in a managed team |
+| `PATCH` | `/api/tasks/:id` | `MANAGER`, `MEMBER` | Update a task (`MEMBER` can only update `status` on assigned tasks) |
+
+**`POST /api/tasks`** body:
+```json
+{
+  "teamId": 1,
+  "title": "Verify rebar spacing on Pier 4",
+  "description": "Confirm #6 vertical bar spacing matches drawing S-204.",
+  "assignedTo": 2,
+  "dueDate": "2026-12-22T17:00:00.000Z"
+}
+```
+(`description`, `assignedTo`, and `dueDate` are optional / nullable. `dueDate` must be an ISO 8601 datetime string.)
+
+**`PATCH /api/tasks/:id`** body:
+- As `MEMBER`:
+```json
+{
+  "status": "progress"
+}
+```
+- As `MANAGER` (all fields optional):
+```json
+{
+  "title": "Updated title",
+  "description": "Updated notes",
+  "assignedTo": 3,
+  "status": "completed",
+  "dueDate": "2026-12-23T17:00:00.000Z"
+}
+```

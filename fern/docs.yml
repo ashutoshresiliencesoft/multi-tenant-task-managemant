@@ -1,0 +1,5 @@
+instances:
+  - url: https://multi-tenant-task-management.docs.buildwithfern.com
+title: Multi-Tenant Task Management API
+navigation:
+  - api: API Reference
