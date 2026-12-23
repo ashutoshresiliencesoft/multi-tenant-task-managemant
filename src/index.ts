@@ -4,6 +4,7 @@ import cors from 'cors';
 import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
 import { connectDb, closeDb } from './db/index.js';
+import { authRouter } from './routes/auth.js';
 import { organizationsRouter } from './routes/organizations.js';
 import { tasksRouter } from './routes/tasks.js';
 import { teamsRouter } from './routes/teams.js';
@@ -12,13 +13,25 @@ import { usersRouter } from './routes/users.js';
 const app = express();
 const port = Number(process.env['PORT']) || 3000;
 
-app.use(cors());
+const corsOrigins = process.env['CORS_ORIGIN']
+    ?.split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+
+app.use(
+    cors({
+        origin: corsOrigins && corsOrigins.length > 0 ? corsOrigins : true,
+        credentials: true,
+        allowedHeaders: ['Content-Type', 'Authorization'],
+    }),
+);
 app.use(express.json());
 
 app.get('/', (_req: Request, res: Response) => {
     res.json({ status: 'ok' });
 });
 
+app.use('/api/auth', authRouter);
 app.use('/api/organizations', organizationsRouter);
 app.use('/api/users', usersRouter);
 app.use('/api/teams', teamsRouter);

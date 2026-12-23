@@ -6,18 +6,22 @@ info:
     Multi-tenant SaaS task management API where organizations share one database
     and users, teams, and tasks are scoped to an organization.
 
-    All `/api/*` endpoints require the temporary `x-user-id` header identifying an
-    active user in the database.
+    All `/api/*` endpoints (except `/api/auth/login`, `/api/auth/refresh`, and `/api/auth/logout`)
+    require authentication via either an `Authorization: Bearer <jwt>` header or the `HttpOnly`
+    `access_token` cookie set by login/refresh.
 servers:
   - url: http://localhost:3001
     description: Local development server (PORT=3001 from .env)
 
 security:
-  - UserIdAuth: []
+  - BearerAuth: []
+  - CookieAuth: []
 
 tags:
   - name: Health
     description: Server health check
+  - name: Auth
+    description: Authentication and session endpoints
   - name: Organizations
     description: Organization management and dashboard summary
   - name: Users
@@ -48,6 +52,162 @@ paths:
                   status:
                     type: string
                     example: ok
+
+  /api/auth/login:
+    post:
+      tags:
+        - Auth
+      operationId: login
+      summary: Authenticate with email and password
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - email
+                - password
+              properties:
+                email:
+                  type: string
+                  format: email
+                  example: sarah.jenkins@meridianbuild.com
+                password:
+                  type: string
+                  example: Password@123
+      responses:
+        '200':
+          description: Authenticated; JWT returned and HttpOnly cookie set
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/auth/refresh:
+    post:
+      tags:
+        - Auth
+      operationId: refreshToken
+      summary: Exchange a refresh token for a fresh accessToken and refreshToken
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - refreshToken
+              properties:
+                refreshToken:
+                  type: string
+      responses:
+        '200':
+          description: Fresh token pair issued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/auth/me:
+    get:
+      tags:
+        - Auth
+      operationId: getCurrentUser
+      summary: Get currently authenticated user and organization
+      responses:
+        '200':
+          description: Current session user and organization
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - user
+                  - organization
+                properties:
+                  user:
+                    $ref: '#/components/schemas/User'
+                  organization:
+                    allOf:
+                      - $ref: '#/components/schemas/Organization'
+                    nullable: true
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/auth/logout:
+    post:
+      tags:
+        - Auth
+      operationId: logout
+      summary: Clear authentication cookie
+      security: []
+      responses:
+        '200':
+          description: Logged out
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - message
+                properties:
+                  message:
+                    type: string
+                    example: Logged out
+
+  /api/auth/password:
+    patch:
+      tags:
+        - Auth
+      operationId: changePassword
+      summary: Change password for current authenticated user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - currentPassword
+                - newPassword
+              properties:
+                currentPassword:
+                  type: string
+                newPassword:
+                  type: string
+                  minLength: 6
+      responses:
+        '200':
+          description: Password updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - message
+                properties:
+                  message:
+                    type: string
+                    example: Password updated
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
 
   /api/organizations:
     get:
@@ -661,11 +821,16 @@ paths:
 
 components:
   securitySchemes:
-    UserIdAuth:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT access token returned by POST /api/auth/login or POST /api/auth/refresh.
+    CookieAuth:
       type: apiKey
-      in: header
-      name: x-user-id
-      description: Temporary development header identifying an active user by ID.
+      in: cookie
+      name: access_token
+      description: HttpOnly JWT cookie set by POST /api/auth/login or POST /api/auth/refresh.
 
   parameters:
     IdParam:
@@ -684,7 +849,7 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
     Unauthorized:
-      description: Missing, invalid, or inactive user in x-user-id header
+      description: Missing, invalid, or expired authentication token
       content:
         application/json:
           schema:
@@ -734,6 +899,37 @@ components:
           oneOf:
             - type: string
             - type: object
+
+    AuthResponse:
+      type: object
+      required:
+        - accessToken
+        - refreshToken
+        - expiresIn
+        - refreshExpiresIn
+        - user
+        - organization
+      properties:
+        accessToken:
+          type: string
+          description: Short-lived JWT access token for Authorization Bearer header
+        refreshToken:
+          type: string
+          description: Longer-lived JWT refresh token for POST /api/auth/refresh
+        expiresIn:
+          type: integer
+          description: Access token lifetime in seconds
+          example: 900
+        refreshExpiresIn:
+          type: integer
+          description: Refresh token lifetime in seconds
+          example: 604800
+        user:
+          $ref: '#/components/schemas/User'
+        organization:
+          allOf:
+            - $ref: '#/components/schemas/Organization'
+          nullable: true
 
     Organization:
       type: object

@@ -37,14 +37,25 @@ const updateUserSchema = z.object({
     status: z.enum(['ACTIVE', 'INACTIVE']).optional(),
 });
 
-// List users in current organization
+// List users in an organization (Platform Admin passes ?organizationId=<id>; Org Admin/Manager uses own org)
 usersRouter.get(
     '/',
-    requireRole('ORG_ADMIN', 'MANAGER'),
+    requireRole('PLATFORM_ADMIN', 'ORG_ADMIN', 'MANAGER'),
     async (req: AuthRequest, res: Response) => {
-        const orgId = req.user!.organizationId;
-        if (!orgId) {
-            res.status(400).json({ error: 'Missing organization context' });
+        const isPlatformAdmin = req.user!.role === 'PLATFORM_ADMIN';
+        const orgIdQuery = req.query['organizationId'];
+        const orgId = isPlatformAdmin
+            ? typeof orgIdQuery === 'string' && Number.isInteger(Number(orgIdQuery))
+                ? Number(orgIdQuery)
+                : null
+            : req.user!.organizationId;
+
+        if (!orgId || orgId <= 0) {
+            res.status(400).json({
+                error: isPlatformAdmin
+                    ? 'organizationId query parameter is required'
+                    : 'Missing organization context',
+            });
             return;
         }
 
@@ -92,12 +103,25 @@ usersRouter.post(
             return;
         }
 
+        const normalizedEmail = parsed.data.email.trim().toLowerCase();
+
+        const [existingEmail] = await db
+            .select({ id: users.id })
+            .from(users)
+            .where(eq(users.email, normalizedEmail))
+            .limit(1);
+
+        if (existingEmail) {
+            res.status(409).json({ error: 'Email is already registered' });
+            return;
+        }
+
         const [created] = await db
             .insert(users)
             .values({
                 organizationId: targetOrgId,
                 name: parsed.data.name,
-                email: parsed.data.email,
+                email: normalizedEmail,
                 password: hashPassword(parsed.data.password),
                 role,
                 status: 'ACTIVE',

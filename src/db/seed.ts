@@ -558,7 +558,7 @@ async function seedDummyData(): Promise<void> {
         tasksInserted: createdTasks,
     });
 
-    console.log('Seeded user IDs (use in x-user-id header):');
+    console.log('Seeded users (log in via POST /api/auth/login with password Password@123):');
     for (const user of DUMMY_USERS) {
         const id = userIds.get(user.key);
         console.log(`  id=${id} | ${user.role.padEnd(9)} | ${user.status.padEnd(8)} | ${user.email}`);
